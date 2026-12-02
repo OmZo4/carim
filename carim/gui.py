@@ -13,6 +13,16 @@ from .settings import Settings
 STATUS_LABELS = {"sent": "Envoyée ✓", "pending": "En attente d'envoi", "skipped": "Déjà en ligne",
                  "new": "Déjà vue"}
 NEW_FOR_HOURS = 24   # a listing shows "Nouvelle annonce" during its first 24 hours
+class NoPhotos:
+    thumbs, bigs = {}, {}
+
+    def want(self, uid, url):
+        pass
+
+    def poll(self):
+        return []
+
+
 ICON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "icon.png")
 
 
@@ -33,9 +43,17 @@ class App:
                 self.header_img = self.icon_img.subsample(3, 3)
             except tk.TclError:
                 self.icon_img = None
-        self.photos = Photos()
-        self.ph_big = placeholder(BIG, ICON)
-        self.ph_thumb = placeholder(THUMB, ICON)
+        try:
+            import importlib.util   # photos need Pillow; without it CARim still works
+            if importlib.util.find_spec("PIL") is None:
+                raise ImportError("Pillow missing")
+            self.photos = Photos()
+            self.ph_big = placeholder(BIG, ICON)
+            self.ph_thumb = placeholder(THUMB, ICON)
+        except Exception:
+            self.photos = NoPhotos()
+            self.ph_big = tk.PhotoImage(width=BIG[0], height=BIG[1])
+            self.ph_thumb = tk.PhotoImage(width=THUMB[0], height=THUMB[1])
         self.rows = {}         # tree item -> row data
         self.items_by_uid = {}
         self.logq = queue.Queue()
