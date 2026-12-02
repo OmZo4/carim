@@ -7,36 +7,13 @@ import webbrowser
 from tkinter import messagebox, ttk
 
 from .engine import Engine
-from .settings import BRANDS, COUNTRY_NAMES, Settings
+from .images import BIG, THUMB, Photos, placeholder
+from .settings import Settings
 
-FIELDS = [  # (réglage, libellé, type)
-    ("max_price", "Prix maximum (€)", int),
-    ("min_price", "Prix minimum (€)", int),
-    ("max_age_years", "Âge maximum (ans)", int),
-    ("max_km", "Kilométrage max (0 = illimité)", int),
-    ("home_zip", "Autour du code postal", str),
-    ("radius_km", "Distance maximum (km)", int),
-    ("interval_minutes", "Chercher toutes les (minutes)", int),
-    ("contact_phone", "Envoyer aussi à (n° avec indicatif)", str),
-    ("error_phone", "Prévenir en cas de problème (n°)", str),
-    ("max_messages_per_scan", "Messages max par recherche", int),
-    ("models", "Modèles (ex. Spring, Zoe, 208 ; vide = tous)", str),
-]
-CHECKS = [
-    ("send_to_self", "Envoyer les annonces sur mon WhatsApp"),
-    ("include_electric", "100 % électrique"),
-    ("include_plugin_hybrid", "Hybride rechargeable"),
-    ("hide_microcars", "Masquer les voitures sans permis (Ami, Ligier…)"),
-    ("hide_damaged", "Masquer les voitures accidentées"),
-    ("hide_battery_rental", "Masquer les voitures avec batterie en location"),
-    ("use_autoscout24", "Site : AutoScout24 (FR, DE, BE, LU, NL)"),
-    ("use_mobilede", "Site : mobile.de (bloqué par le site, laisser décoché)"),
-    ("use_leboncoin", "Site : Leboncoin (France)"),
-    ("auto_send", "Envoyer automatiquement chaque nouvelle annonce (sinon : seulement au clic)"),
-]
 STATUS_LABELS = {"sent": "Envoyée ✓", "pending": "En attente d'envoi", "skipped": "Déjà en ligne",
                  "new": "Déjà vue"}
 NEW_FOR_HOURS = 24   # a listing shows "Nouvelle annonce" during its first 24 hours
+ICON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "icon.png")
 
 
 class App:
@@ -44,8 +21,8 @@ class App:
         self.settings = Settings.load()
         self.root = tk.Tk()
         self.root.title("CARim – voitures électriques pas chères")
-        self.root.geometry("1040x720")
-        self.root.minsize(820, 560)
+        self.root.geometry("1220x760")
+        self.root.minsize(980, 600)
         self.icon_img = None
         icon = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "assets", "carim_small.png")
@@ -56,6 +33,11 @@ class App:
                 self.header_img = self.icon_img.subsample(3, 3)
             except tk.TclError:
                 self.icon_img = None
+        self.photos = Photos()
+        self.ph_big = placeholder(BIG, ICON)
+        self.ph_thumb = placeholder(THUMB, ICON)
+        self.rows = {}         # tree item -> row data
+        self.items_by_uid = {}
         self.logq = queue.Queue()
         self.engine = Engine(self.settings, log=self.logq.put,
                              on_change=lambda: self.logq.put(None))
@@ -76,7 +58,7 @@ class App:
             pass
         ui = "Segoe UI"
         style = ttk.Style()
-        style.configure("Treeview", rowheight=32, font=(ui, 10))
+        style.configure("Treeview", rowheight=70, font=(ui, 10))
         style.configure("Treeview.Heading", font=(ui, 10, "bold"))
         style.configure("TButton", font=(ui, 10))
         style.configure("Accent.TButton", font=(ui, 10, "bold"))
@@ -104,10 +86,8 @@ class App:
         # Boutons (placés avant la liste pour rester visibles même sur petit écran)
         bottom = tk.Frame(self.root, bg=self.BG)
         bottom.pack(side="bottom", fill="x", padx=18, pady=14)
-        ttk.Button(bottom, text="📲  Envoyer sur WhatsApp", style="Accent.TButton",
-                   command=self._send_selected).pack(side="left")
         ttk.Button(bottom, text="🔍  Chercher maintenant",
-                   command=self.engine.scan_now).pack(side="left", padx=8)
+                   command=self.engine.scan_now).pack(side="left", padx=(0, 8))
         ttk.Button(bottom, text="Message de test", command=self.engine.send_test).pack(side="left")
         self.logline = tk.Label(bottom, text="", font=(ui, 9), fg=self.MUTED, bg=self.BG, anchor="e")
         self.logline.pack(side="right")
@@ -121,14 +101,14 @@ class App:
         self.status_box.pack(fill="x")
         self.status_bar = tk.Frame(self.status_box, bg=self.GREEN, width=6)
         self.status_bar.pack(side="left", fill="y")
-        self.status = tk.Label(self.status_box, text="Démarrage…", font=(ui, 12, "bold"),
+        self.status = tk.Label(self.status_box, text="Démarrage…", font=(ui, 11, "bold"),
                                bg="#e6f4ea", fg="#145a2a", anchor="w", justify="left",
-                               padx=14, pady=12, wraplength=900)
+                               padx=14, pady=8, wraplength=1100)
         self.status.pack(side="left", fill="x", expand=True)
 
         # Trois cartes de chiffres
         cards = tk.Frame(body, bg=self.BG)
-        cards.pack(fill="x", pady=12)
+        cards.pack(fill="x", pady=10)
         self.card_vals = {}
         for i, (key, label, color) in enumerate([
                 ("found", "Voitures trouvées", self.TEAL),
@@ -139,25 +119,36 @@ class App:
             card.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 12, 0))
             cards.columnconfigure(i, weight=1)
             tk.Frame(card, bg=color, height=4).pack(fill="x")
-            v = tk.Label(card, text="–", font=(ui, 22, "bold"), fg=self.INK, bg="white")
-            v.pack(anchor="w", padx=14, pady=(8, 0))
-            tk.Label(card, text=label, font=(ui, 10), fg=self.MUTED, bg="white").pack(
-                anchor="w", padx=14, pady=(0, 10))
+            v = tk.Label(card, text="–", font=(ui, 18, "bold"), fg=self.INK, bg="white")
+            v.pack(side="left", padx=(14, 8), pady=8)
+            tk.Label(card, text=label, font=(ui, 10), fg=self.MUTED, bg="white",
+                     justify="left", wraplength=150).pack(side="left", pady=8)
             self.card_vals[key] = v
 
-        # Liste des voitures
-        tk.Label(body, text="Double-clic sur une voiture pour voir l'annonce  •  "
-                            "Sélectionnez-la puis « Envoyer sur WhatsApp »",
+        # Liste des voitures (gauche) + fiche de la voiture choisie (droite)
+        main = tk.Frame(body, bg=self.BG)
+        main.pack(fill="both", expand=True)
+        detail = tk.Frame(main, bg="white", highlightbackground="#dde5e8", highlightthickness=1,
+                          width=BIG[0] + 28)
+        detail.pack(side="right", fill="y", padx=(14, 0))
+        detail.pack_propagate(False)
+        self._build_detail(detail)
+
+        left = tk.Frame(main, bg=self.BG)
+        left.pack(side="left", fill="both", expand=True)
+        tk.Label(left, text="Cliquez sur une voiture pour voir sa photo  •  double-clic pour ouvrir l'annonce",
                  font=(ui, 9), fg=self.MUTED, bg=self.BG).pack(anchor="w", pady=(0, 4))
-        cols = ("date", "voiture", "prix", "année", "km", "lieu", "statut")
-        heads = ("Ajoutée", "Voiture", "Prix", "Année", "Km", "Lieu", "Statut")
-        widths = (100, 270, 80, 70, 95, 180, 175)
-        frame = ttk.Frame(body)
+        cols = ("voiture", "prix", "année", "km", "statut")
+        heads = ("Voiture", "Prix", "Année", "Km", "Statut")
+        widths = (250, 80, 70, 95, 160)
+        frame = ttk.Frame(left)
         frame.pack(fill="both", expand=True)
-        self.table = ttk.Treeview(frame, columns=cols, show="headings", selectmode="extended")
+        self.table = ttk.Treeview(frame, columns=cols, show="tree headings", selectmode="extended")
+        self.table.column("#0", width=THUMB[0] + 16, stretch=False, anchor="center")
+        self.table.heading("#0", text="Photo")
         for c, h, w in zip(cols, heads, widths):
             self.table.heading(c, text=h, anchor="w")
-            self.table.column(c, width=w, anchor="w", stretch=(c in ("voiture", "lieu")))
+            self.table.column(c, width=w, anchor="w", stretch=(c == "voiture"))
         self.table.tag_configure("odd", background="#f7fafb")
         self.table.tag_configure("sent", foreground="#138a4b")
         self.table.tag_configure("pending", foreground="#b56b00")
@@ -168,9 +159,54 @@ class App:
         self.table.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.table.bind("<Double-1>", self._open_listing)
+        self.table.bind("<<TreeviewSelect>>", lambda _e: self._show_detail())
         self.empty = tk.Label(frame, text="", font=("Segoe UI", 11), fg=self.MUTED, bg="#fafafa",
-                              justify="center", wraplength=640)
+                              justify="center", wraplength=520)
         self.urls = {}
+
+    def _build_detail(self, box):
+        ui = "Segoe UI"
+        btns = tk.Frame(box, bg="white")
+        btns.pack(side="bottom", fill="x", padx=14, pady=12)
+        ttk.Button(btns, text="📲  Envoyer sur WhatsApp", style="Accent.TButton",
+                   command=self._send_selected).pack(fill="x")
+        ttk.Button(btns, text="🌐  Voir l'annonce", command=self._open_listing).pack(fill="x", pady=(6, 0))
+        self.d_photo = tk.Label(box, image=self.ph_big, bg="white")
+        self.d_photo.pack(padx=14, pady=(14, 8))
+        self.d_badge = tk.Label(box, text="", font=(ui, 9, "bold"), fg="white", bg="#0b57d0",
+                                padx=8, pady=2)
+        self.d_title = tk.Label(box, text="Choisissez une voiture dans la liste",
+                                font=(ui, 14, "bold"), fg=self.INK, bg="white",
+                                wraplength=BIG[0], justify="left", anchor="w")
+        self.d_title.pack(fill="x", padx=14)
+        self.d_price = tk.Label(box, text="", font=(ui, 20, "bold"), fg=self.TEAL, bg="white", anchor="w")
+        self.d_price.pack(fill="x", padx=14, pady=(0, 4))
+        self.d_line1 = tk.Label(box, text="", font=(ui, 10, "bold"), fg=self.INK, bg="white", anchor="w")
+        self.d_line1.pack(fill="x", padx=14)
+        self.d_line2 = tk.Label(box, text="", font=(ui, 10), fg=self.MUTED, bg="white", anchor="w",
+                                wraplength=BIG[0], justify="left")
+        self.d_line2.pack(fill="x", padx=14, pady=(2, 0))
+
+    def _show_detail(self):
+        sel = self.table.selection()
+        if not sel or sel[0] not in self.rows:
+            return
+        r = self.rows[sel[0]]
+        self.d_photo.config(image=self.photos.bigs.get(r["uid"], self.ph_big))
+        self.d_title.config(text=r["title"])
+        self.d_price.config(text=f"{r['price']:,} €".replace(",", " "))
+        self.d_line1.config(text=f"📅 {r['reg']}      🛣 {r['km']}")
+        self.d_line2.config(text=f"📍 {r['city']} ({r['country']})  •  {r['source'] or ''}")
+        if r["fresh"]:
+            self.d_badge.config(text="NOUVELLE ANNONCE", bg="#0b57d0")
+        elif r["status"] == "sent":
+            self.d_badge.config(text="ENVOYÉE SUR WHATSAPP ✓", bg="#138a4b")
+        else:
+            self.d_badge.config(text="")
+        if self.d_badge.cget("text"):
+            self.d_badge.pack(before=self.d_title, anchor="w", padx=14, pady=(0, 6))
+        else:
+            self.d_badge.pack_forget()
 
     def _status_text(self):
         e, s = self.engine, self.settings
@@ -184,20 +220,24 @@ class App:
             return ("⚠  WhatsApp n'est pas connecté. Scannez le code QR dans la fenêtre du navigateur "
                     "(WhatsApp ▸ Appareils connectés ▸ Connecter un appareil)."), "#fff4e0", "#7a4a00", "#f0a500"
         how = ("chaque nouvelle voiture part sur WhatsApp." if s.auto_send else
-               "les nouvelles annonces s'affichent en bleu. Pour en partager une : cliquez dessus "
-               "puis « Envoyer sur WhatsApp ».")
-        return (f"✅  CARim cherche toutes les {s.interval_minutes} minutes : {how} "
-                "Laissez CARim ouvert (vous pouvez le réduire)."), \
+               "les nouvelles annonces sont en bleu.")
+        return (f"✅  CARim cherche toutes les {s.interval_minutes} minutes, {how} "
+                "Laissez-le ouvert (vous pouvez le réduire)."), \
             "#e6f4ea", "#145a2a", self.GREEN
 
     def _refresh_table(self):
+        sel = self.table.selection()
+        selected_uid = self.uids.get(sel[0]) if sel and hasattr(self, "uids") else None
         self.table.delete(*self.table.get_children())
         self.urls.clear()
         self.uids = {}
         from types import SimpleNamespace
         from .filters import brand_matches, model_matches
         new_count = 0
-        for seen, title, price, reg, km, city, country, status, url, uid in self.engine.store.recent():
+        self.rows.clear()
+        self.items_by_uid.clear()
+        for (seen, title, price, reg, km, city, country, status, url, uid, source,
+             image) in self.engine.store.recent():
             car = SimpleNamespace(make=title.split(" ")[0], title=title, text=title)
             if (self.settings.brands and not brand_matches(car, self.settings.brands)) or \
                     not model_matches(car, self.settings.models) or price > self.settings.max_price:
@@ -212,11 +252,16 @@ class App:
                 new_count += 1
             elif status in ("sent", "pending"):
                 tags += (status,)
-            item = self.table.insert("", "end", tags=tags, values=(
-                time.strftime("%d/%m %H:%M", time.localtime(seen)), title, f"{price} €",
-                reg, km, f"{city} ({country})", label))
+            item = self.table.insert("", "end", tags=tags,
+                                     image=self.photos.thumbs.get(uid, self.ph_thumb), values=(
+                f"{title}\n{city} ({country})", f"{price} €", reg, km, label))
             self.urls[item] = url
             self.uids[item] = uid
+            self.items_by_uid[uid] = item
+            self.rows[item] = dict(uid=uid, title=title, price=price, reg=reg, km=km, city=city,
+                                   country=country, status=status, url=url, source=source,
+                                   seen=seen, fresh=fresh)
+            self.photos.want(uid, image)
         if self.urls:
             self.empty.place_forget()
         else:
@@ -227,6 +272,10 @@ class App:
                 "\n\nLes nouvelles annonces apparaîtront ici dès qu'elles seront en ligne."
             self.empty.config(text="Aucune voiture ne correspond à vos filtres pour le moment." + extra)
             self.empty.place(relx=0.5, rely=0.5, anchor="center")
+        if selected_uid in self.items_by_uid:
+            self.table.selection_set(self.items_by_uid[selected_uid])
+        elif self.urls and not self.table.selection():
+            self.table.selection_set(next(iter(self.urls)))
         _total, sent = self.engine.store.counts()
         self.card_vals["found"].config(text=str(len(self.urls)))
         self.card_vals["sent"].config(text=str(sent))
@@ -256,6 +305,12 @@ class App:
                 self.logline.config(text=self.history[-1][:80])
         if changed:
             self._refresh_table()
+        for uid in self.photos.poll():
+            item = self.items_by_uid.get(uid)
+            if item and self.table.exists(item):
+                self.table.item(item, image=self.photos.thumbs[uid])
+                if item in self.table.selection():
+                    self._show_detail()
         if self.engine.new_arrived:
             n, self.engine.new_arrived = self.engine.new_arrived, 0
             self.root.bell()
@@ -276,7 +331,7 @@ class App:
             text=time.strftime("%H:%M", time.localtime(e.next_scan)) if e.next_scan else "…")
         self.root.after(500, self._poll)
 
-    def _open_listing(self, _event):
+    def _open_listing(self, _event=None):
         for item in self.table.selection():
             webbrowser.open(self.urls.get(item, ""))
 
@@ -288,89 +343,14 @@ class App:
 
     # ---------- réglages ----------
     def _open_settings(self):
-        win = tk.Toplevel(self.root)
-        from . import __version__
-        win.title(f"Réglages CARim (version {__version__})")
-        win.transient(self.root)
-        f = ttk.Frame(win, padding=14)
-        f.pack(fill="both", expand=True)
-        s = self.settings
-        own = f"+{s.own_phone}" if s.own_phone else "pas encore détecté"
-        ttk.Label(f, text=f"Mon numéro WhatsApp : {own}").grid(row=0, column=0, sticky="w")
+        from .settings_window import SettingsWindow
+        SettingsWindow(self)
 
-        def relink():
-            if messagebox.askyesno(
-                    "CARim", "Déconnecter ce compte WhatsApp et en connecter un autre ?\n\n"
-                    "Un nouveau code QR va s'afficher : scannez-le avec le BON téléphone\n"
-                    "(WhatsApp > Appareils connectés > Connecter un appareil).", parent=win):
-                win.destroy()
-                self.engine.relink_whatsapp()
-        ttk.Button(f, text="Changer de compte WhatsApp", command=relink).grid(row=0, column=2, sticky="w", padx=(24, 0))
-        vars_, row = {}, 1
-        for key, label, kind in FIELDS:
-            ttk.Label(f, text=label).grid(row=row, column=0, sticky="w", pady=2)
-            v = tk.StringVar(value=str(getattr(s, key)) if getattr(s, key) != 0 or kind is int else "")
-            ttk.Entry(f, textvariable=v, width=20).grid(row=row, column=1, sticky="w", padx=(10, 0))
-            vars_[key] = (v, kind)
-            row += 1
-        ttk.Label(f, text="Pays").grid(row=row, column=0, sticky="nw", pady=(8, 0))
-        cf = ttk.Frame(f)
-        cf.grid(row=row, column=1, sticky="w", pady=(8, 0))
-        country_vars = {}
-        for i, (code, name) in enumerate(COUNTRY_NAMES.items()):
-            v = tk.BooleanVar(value=code in s.countries)
-            ttk.Checkbutton(cf, text=name, variable=v).grid(row=i // 2, column=i % 2, sticky="w")
-            country_vars[code] = v
-        row += 1
-        ttk.Label(f, text="Marques\n(rien de choisi\n= toutes)").grid(row=row, column=0, sticky="nw", pady=(8, 0))
-        bfr = ttk.Frame(f)
-        bfr.grid(row=row, column=1, sticky="w", pady=(8, 0))
-        brand_list = tk.Listbox(bfr, selectmode="multiple", height=6, exportselection=False, width=22)
-        bsb = ttk.Scrollbar(bfr, orient="vertical", command=brand_list.yview)
-        brand_list.configure(yscrollcommand=bsb.set)
-        for i, b in enumerate(BRANDS):
-            brand_list.insert("end", b)
-            if b in s.brands:
-                brand_list.selection_set(i)
-        brand_list.pack(side="left")
-        bsb.pack(side="left", fill="y")
-        row += 1
-        check_vars = {}
-        right = ttk.Frame(f, padding=(24, 0, 0, 0))
-        right.grid(row=1, column=2, rowspan=row, sticky="nw")
-        ttk.Label(right, text="Options", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 4))
-        for key, label in CHECKS:
-            v = tk.BooleanVar(value=getattr(s, key))
-            ttk.Checkbutton(right, text=label, variable=v).pack(anchor="w", pady=1)
-            check_vars[key] = v
-
-        def save():
-            try:
-                for key, (v, kind) in vars_.items():
-                    setattr(s, key, kind(v.get().strip() or (0 if kind is int else "")))
-            except ValueError:
-                messagebox.showerror("CARim", "Chiffres uniquement dans les cases de nombres.", parent=win)
-                return
-            countries = [c for c, v in country_vars.items() if v.get()]
-            if not countries:
-                messagebox.showerror("CARim", "Choisissez au moins un pays.", parent=win)
-                return
-            s.countries = countries
-            s.brands = [BRANDS[i] for i in brand_list.curselection()]
-            for key, v in check_vars.items():
-                setattr(s, key, v.get())
-            s.interval_minutes = max(5, s.interval_minutes)
-            s.save()
-            if not s.auto_send:
-                self.engine.store.stop_auto_queue()
-            win.destroy()
-            self._refresh_table()
-            self.engine.scan_now(deep=True)   # new filters: search deeper right away
-
-        bf = ttk.Frame(f)
-        bf.grid(row=row, column=0, columnspan=3, sticky="e", pady=(12, 0))
-        ttk.Button(bf, text="Annuler", command=win.destroy).pack(side="right", padx=(6, 0))
-        ttk.Button(bf, text="Enregistrer", command=save).pack(side="right")
+    def settings_saved(self):
+        if not self.settings.auto_send:
+            self.engine.store.stop_auto_queue()
+        self._refresh_table()
+        self.engine.scan_now(deep=True)   # new filters: search deeper right away
 
     on_restart = staticmethod(lambda: None)   # set by carim.pyw to free the single-instance lock
 

@@ -19,6 +19,9 @@ class Store:
             reg TEXT, km TEXT, city TEXT, country TEXT, url TEXT, first_seen REAL,
             status TEXT)""")  # status: pending | sent | skipped
         self.conn.execute("CREATE INDEX IF NOT EXISTS fp ON cars(fingerprint)")
+        cols = [r[1] for r in self.conn.execute("PRAGMA table_info(cars)")]
+        if "image" not in cols:   # added in 1.5
+            self.conn.execute("ALTER TABLE cars ADD COLUMN image TEXT DEFAULT ''")
         self.conn.commit()
 
     def is_empty(self):
@@ -32,11 +35,20 @@ class Store:
                                     (car.uid, car.fingerprint))
             if cur.fetchone():
                 return False
-            self.conn.execute("INSERT INTO cars VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (
-                car.uid, car.fingerprint, car.source, car.title, car.price, car.reg_label(),
-                car.km_label(), car.city, car.country, car.url, time.time(), status))
+            self.conn.execute(
+                "INSERT INTO cars(uid,fingerprint,source,title,price,reg,km,city,country,url,"
+                "first_seen,status,image) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                    car.uid, car.fingerprint, car.source, car.title, car.price, car.reg_label(),
+                    car.km_label(), car.city, car.country, car.url, time.time(), status,
+                    car.image or ""))
             self.conn.commit()
             return True
+
+    def set_image(self, uid, image):
+        with self.lock:
+            self.conn.execute("UPDATE cars SET image=? WHERE uid=? AND (image IS NULL OR image='')",
+                              (image, uid))
+            self.conn.commit()
 
     def pending(self, limit):
         with self.lock:
@@ -70,5 +82,5 @@ class Store:
     def recent(self, limit=300):
         with self.lock:
             return self.conn.execute(
-                "SELECT first_seen,title,price,reg,km,city,country,status,url,uid FROM cars "
+                "SELECT first_seen,title,price,reg,km,city,country,status,url,uid,source,image FROM cars "
                 "ORDER BY first_seen DESC LIMIT ?", (limit,)).fetchall()

@@ -226,6 +226,9 @@ class Engine:
             else:
                 status = "pending" if s.auto_send else "new"
             new = sum(self.store.add_if_new(c, status) for c in good)
+            for c in good:
+                if c.image:
+                    self.store.set_image(c.uid, c.image)
             new_total += new
             matches_total += len(good)
             self.log(f"{name} : {len(cars)} annonces lues, {len(good)} correspondent, {new} nouvelles")
