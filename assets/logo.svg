@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400">
+  <rect width="1200" height="400" fill="#ffffff"/>
+  <image href="icon.svg" x="40" y="40" width="320" height="320"/>
+  <text x="400" y="236" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="170" font-weight="800" letter-spacing="-4">
+    <tspan fill="#0a7d8c">CAR</tspan><tspan fill="#11c26d">im</tspan>
+  </text>
+  <text x="408" y="300" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="32" fill="#5b6b75" font-weight="500">
+    Voitures électriques à petit prix, sur WhatsApp
+  </text>
+</svg>

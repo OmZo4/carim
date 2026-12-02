@@ -1,0 +1,54 @@
+CARim : voitures électriques pas chères, direct sur WhatsApp
+=============================================================
+
+CARim cherche toutes les 15 minutes les voitures électriques ou hybrides
+rechargeables à moins de 10 000 €, de moins de 5 ans (pour le FCR Tunisie),
+en France, Allemagne, Belgique, Luxembourg et Pays-Bas.
+Chaque nouvelle voiture est envoyée sur WhatsApp (photo, prix, année, km, lien).
+
+
+INSTALLATION (une seule fois, environ 5 minutes)
+------------------------------------------------
+1. Décompressez ce dossier (clic droit > Extraire tout).
+2. Double-cliquez sur « Installer CARim.bat ».
+   - Si Windows affiche « Windows a protégé votre ordinateur » :
+     cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
+   - Attendez la fin (Python et le navigateur sont installés tout seuls).
+3. CARim s'ouvre, avec une fenêtre WhatsApp à côté.
+   Sur le téléphone : WhatsApp > Réglages (ou ⋮) > Appareils connectés >
+   Connecter un appareil, puis scannez le code QR. C'est fini.
+
+Après l'installation, vous pouvez supprimer ce dossier.
+
+
+UTILISATION
+-----------
+- CARim démarre tout seul quand l'ordinateur s'allume.
+  Sinon : double-clic sur l'icône CARim du Bureau.
+- Les annonces arrivent sur votre WhatsApp, dans la discussion
+  « Vous » (messages à vous-même).
+- CARim ne marche que si l'ordinateur est allumé, connecté à Internet,
+  et que la fenêtre CARim est ouverte (on peut la réduire).
+- Ne fermez pas la fenêtre du navigateur WhatsApp (vous pouvez la réduire).
+- Une même voiture n'est jamais envoyée deux fois.
+- Au tout premier lancement, les voitures déjà en ligne sont affichées dans
+  la liste mais pas envoyées. Ensuite, seules les nouvelles sont envoyées.
+
+
+RÉGLAGES (bouton « Réglages »)
+------------------------------
+- « Envoyer aussi à » : ajoutez le numéro d'une autre personne avec
+  l'indicatif (ex. +216 12 345 678 ou +33 6 12 34 56 78).
+- Prix, âge, kilométrage, distance, pays, type de voiture.
+- Masquer les voitures sans permis, accidentées, ou avec batterie en location.
+- Sites : AutoScout24 et Leboncoin (activés). mobile.de bloque les robots :
+  laissez-le décoché, l'Allemagne est déjà couverte par AutoScout24.
+
+
+EN CAS DE PROBLÈME
+------------------
+- Rien n'arrive sur WhatsApp : cliquez « Envoyer un message de test ».
+  Si un code QR s'affiche dans la fenêtre du navigateur, scannez-le à nouveau.
+- Pour mettre à jour : relancez « Installer CARim.bat » d'une nouvelle version.
+- Pour désinstaller : dossier setup > « Desinstaller CARim.bat ».
+- Journal des erreurs : C:\Users\<nom>\.carim\carim.log

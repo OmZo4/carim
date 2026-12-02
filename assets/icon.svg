@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11c26d"/>
+      <stop offset="1" stop-color="#0a7d8c"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe14d"/>
+      <stop offset="1" stop-color="#ffb300"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <!-- road glow -->
+  <ellipse cx="256" cy="392" rx="170" ry="18" fill="#000" opacity=".18"/>
+  <!-- car body -->
+  <path d="M92 330 C92 300 104 284 132 278 L170 270 L206 214 C214 202 226 196 240 196 L318 196
+           C334 196 346 203 355 215 L392 268 L410 272 C434 278 446 294 446 318 L446 342
+           C446 352 438 360 428 360 L110 360 C100 360 92 352 92 342 Z" fill="#fff"/>
+  <!-- windows -->
+  <path d="M188 268 L218 222 C222 216 228 213 235 213 L268 213 L268 268 Z" fill="#0a7d8c" opacity=".85"/>
+  <path d="M286 213 L316 213 C324 213 331 216 336 223 L368 268 L286 268 Z" fill="#0a7d8c" opacity=".85"/>
+  <!-- wheels -->
+  <circle cx="168" cy="362" r="40" fill="#123"/>
+  <circle cx="168" cy="362" r="17" fill="#d9e3ea"/>
+  <circle cx="370" cy="362" r="40" fill="#123"/>
+  <circle cx="370" cy="362" r="17" fill="#d9e3ea"/>
+  <!-- bolt badge -->
+  <circle cx="392" cy="134" r="70" fill="#fff"/>
+  <path d="M404 78 L352 146 L388 146 L374 192 L430 120 L394 120 Z" fill="url(#bolt)" stroke="#e69500" stroke-width="4" stroke-linejoin="round"/>
+</svg>
