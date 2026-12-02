@@ -160,6 +160,8 @@ class App:
         self.table.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.table.bind("<Double-1>", self._open_listing)
+        self.empty = tk.Label(frame, text="", font=("Segoe UI", 11), fg=self.MUTED, bg="#fafafa",
+                              justify="center", wraplength=640)
         self.urls = {}
 
     def _status_text(self):
@@ -197,8 +199,18 @@ class App:
                 reg, km, f"{city} ({country})", STATUS_LABELS.get(status, status)))
             self.urls[item] = url
             self.uids[item] = uid
-        total, sent = self.engine.store.counts()
-        self.card_vals["found"].config(text=str(total))
+        if self.urls:
+            self.empty.place_forget()
+        else:
+            s = self.settings
+            extra = (f"\n\nMarques choisies : {', '.join(s.brands)}. Certaines marques (BYD, Tesla…) "
+                     f"n'ont presque rien sous {s.max_price} € : augmentez le prix maximum "
+                     "ou choisissez d'autres marques dans Réglages.") if s.brands else \
+                "\n\nLes nouvelles annonces apparaîtront ici dès qu'elles seront en ligne."
+            self.empty.config(text="Aucune voiture ne correspond à vos filtres pour le moment." + extra)
+            self.empty.place(relx=0.5, rely=0.5, anchor="center")
+        _total, sent = self.engine.store.counts()
+        self.card_vals["found"].config(text=str(len(self.urls)))
         self.card_vals["sent"].config(text=str(sent))
 
     def _send_selected(self):
@@ -326,7 +338,7 @@ class App:
             s.save()
             win.destroy()
             self._refresh_table()
-            self.engine.scan_now()
+            self.engine.scan_now(deep=True)   # new filters: search deeper right away
 
         bf = ttk.Frame(f)
         bf.grid(row=row, column=0, columnspan=3, sticky="e", pady=(12, 0))

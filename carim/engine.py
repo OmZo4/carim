@@ -26,6 +26,7 @@ class Engine:
         self.errors = []          # problems to report on WhatsApp after the scan
         self.error_sent_at = {}   # same problem is reported at most every 6 hours
         self.last_update_check = 0
+        self.last_matches = None
         self.restart_requested = False
 
     # ---- called from the window ----
@@ -40,8 +41,8 @@ class Engine:
         self.running = False
         self.commands.put("stop")
 
-    def scan_now(self):
-        self.commands.put("scan")
+    def scan_now(self, deep=False):
+        self.commands.put("deepscan" if deep else "scan")
 
     def send_test(self):
         self.commands.put("test")
@@ -63,11 +64,11 @@ class Engine:
                     if self.settings.whatsapp_enabled:
                         self._safe(self.connect_whatsapp)
                     cmd = "scan"
-                if cmd == "scan":
+                if cmd in ("scan", "deepscan"):
                     self._safe(self.check_update)
                     if self.restart_requested:
                         break
-                    self._safe(self.scan)
+                    self._safe(lambda: self.scan(deep=(cmd == "deepscan")))
                     self.last_scan = time.time()
                     self.next_scan = time.time() + self.settings.interval_minutes * 60
                 elif cmd == "test":
@@ -195,19 +196,20 @@ class Engine:
             out.append(extra)
         return out
 
-    def scan(self):
+    def scan(self, deep=False):
         s = self.settings
         first_run = self.store.is_empty()
+        pages = 20 if (first_run or deep) else 5
         self.log("Recherche en cours…")
         sources = []
         if s.use_autoscout24:
             sources.append((autoscout24.NAME, lambda: autoscout24.search(
-                s, max_pages=20 if first_run else 5, log=self.log)))
+                s, max_pages=pages, log=self.log)))
         if s.use_mobilede:
             sources.append((mobilede.NAME, lambda: mobilede.search(s, self.browser, log=self.log)))
         if s.use_leboncoin:
             sources.append((leboncoin.NAME, lambda: leboncoin.search(s, self.browser, log=self.log)))
-        new_total = 0
+        new_total = matches_total = 0
         for name, fn in sources:
             try:
                 cars = fn()
@@ -219,8 +221,13 @@ class Engine:
             status = "skipped" if (first_run and not s.send_backlog_on_first_scan) else "pending"
             new = sum(self.store.add_if_new(c, status) for c in good)
             new_total += new
+            matches_total += len(good)
             self.log(f"{name} : {len(cars)} annonces lues, {len(good)} correspondent, {new} nouvelles")
+        self.last_matches = matches_total
         self.on_change()
+        if not matches_total:
+            self.log("Aucune voiture ne correspond aux filtres en ce moment "
+                     "(essayez un prix maximum plus haut ou d'autres marques).")
         if first_run and not s.send_backlog_on_first_scan and new_total:
             self.log(f"Premier scan : {new_total} voitures déjà en ligne sont dans la liste mais "
                      "pas envoyées. Ensuite, seules les nouvelles annonces sont envoyées.")

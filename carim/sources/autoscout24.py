@@ -21,7 +21,13 @@ def _int(text):
     return int(digits) if digits else -1
 
 
-def _build_query(s, fuel_codes, page):
+def _slug(brand):
+    import unicodedata
+    b = unicodedata.normalize("NFKD", brand).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", b).strip("-")
+
+
+def _build_query(s, fuel_codes, page, brand=None):
     q = {
         "atype": "C", "ustate": "N,U", "sort": "age", "desc": "1",
         "fuel": ",".join(fuel_codes), "priceto": s.max_price,
@@ -33,7 +39,8 @@ def _build_query(s, fuel_codes, page):
         q["pricefrom"] = s.min_price
     if s.max_km:
         q["kmto"] = s.max_km
-    return f"{BASE}/lst?{urlencode(q)}"
+    path = f"/lst/{_slug(brand)}" if brand else "/lst"
+    return f"{BASE}{path}?{urlencode(q)}"
 
 
 def _parse(item):
@@ -70,9 +77,24 @@ def search(s, max_pages=5, log=print):
         return []
     session = requests.Session()
     session.headers.update({"User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9"})
+    if not s.brands:
+        return _search_one(session, s, fuel_codes, None, max_pages, log)
+    # One search per chosen brand: much more precise than reading everything
+    results, fallback = [], False
+    for brand in s.brands:
+        try:
+            results += _search_one(session, s, fuel_codes, brand, max(2, max_pages // 2), log)
+        except requests.HTTPError:
+            fallback = True     # the site has no page for this brand name
+    if fallback:
+        results += _search_one(session, s, fuel_codes, None, max_pages, log)
+    return results
+
+
+def _search_one(session, s, fuel_codes, brand, max_pages, log):
     results, page = [], 1
     while page <= max_pages:
-        r = session.get(_build_query(s, fuel_codes, page), timeout=30)
+        r = session.get(_build_query(s, fuel_codes, page, brand), timeout=30)
         r.raise_for_status()
         m = NEXT_DATA.search(r.text)
         if not m:
