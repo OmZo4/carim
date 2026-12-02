@@ -29,7 +29,14 @@ def check(update_url):
     """Returns (version, zip_url) if a newer version exists, else None."""
     if not update_url:
         return None
-    r = requests.get(update_url, timeout=20, headers={"Cache-Control": "no-cache"})
+    import re
+    headers = {"Cache-Control": "no-cache"}
+    m = re.match(r"https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)", update_url)
+    if m:   # raw.githubusercontent.com can serve an old copy for minutes: ask the API instead
+        owner, repo, ref, path = m.groups()
+        update_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}?ref={ref}"
+        headers["Accept"] = "application/vnd.github.raw"
+    r = requests.get(update_url, timeout=20, headers=headers)
     r.raise_for_status()
     info = r.json()
     if _v(info.get("version", "0")) > _v(__version__) and info.get("zip"):
