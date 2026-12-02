@@ -55,6 +55,12 @@ class Store:
             sent = self.conn.execute("SELECT COUNT(*) FROM cars WHERE status='sent'").fetchone()[0]
         return total, sent
 
+    def stop_auto_queue(self):
+        """Cars waiting for an automatic send become plain 'new' listings."""
+        with self.lock:
+            self.conn.execute("UPDATE cars SET status='new' WHERE status='pending'")
+            self.conn.commit()
+
     def get(self, uid):
         with self.lock:
             return self.conn.execute(

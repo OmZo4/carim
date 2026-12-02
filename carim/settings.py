@@ -39,6 +39,7 @@ class Settings:
     error_phone: str = ""          # gets a WhatsApp when CARim has a problem (set in defaults.json)
     max_messages_per_scan: int = 15
     send_backlog_on_first_scan: bool = False
+    auto_send: bool = False        # False = send only when "Envoyer sur WhatsApp" is clicked
     # Updates (JSON manifest URL, empty = no automatic updates)
     update_url: str = "https://raw.githubusercontent.com/OmZo4/carim/main/version.json"
     # Timing

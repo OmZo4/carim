@@ -32,9 +32,11 @@ CHECKS = [
     ("use_autoscout24", "Site : AutoScout24 (FR, DE, BE, LU, NL)"),
     ("use_mobilede", "Site : mobile.de (bloqué par le site, laisser décoché)"),
     ("use_leboncoin", "Site : Leboncoin (France)"),
-    ("send_backlog_on_first_scan", "Premier scan : envoyer aussi les annonces déjà en ligne"),
+    ("auto_send", "Envoyer automatiquement chaque nouvelle annonce (sinon : seulement au clic)"),
 ]
-STATUS_LABELS = {"sent": "envoyée ✓", "pending": "à envoyer", "skipped": "déjà en ligne"}
+STATUS_LABELS = {"sent": "Envoyée ✓", "pending": "En attente d'envoi", "skipped": "Déjà en ligne",
+                 "new": "Déjà vue"}
+NEW_FOR_HOURS = 24   # a listing shows "Nouvelle annonce" during its first 24 hours
 
 
 class App:
@@ -92,6 +94,9 @@ class App:
         name.pack(anchor="w")
         tk.Label(name, text="CAR", font=(ui, 22, "bold"), fg="white", bg=self.TEAL).pack(side="left")
         tk.Label(name, text="im", font=(ui, 22, "bold"), fg="#7dffb8", bg=self.TEAL).pack(side="left")
+        from . import __version__
+        tk.Label(name, text=f"  v{__version__}", font=(ui, 10), fg="#cdeff2",
+                 bg=self.TEAL).pack(side="left", anchor="s", pady=(0, 6))
         tk.Label(brand, text="Voitures électriques à petit prix, direct sur WhatsApp",
                  font=(ui, 10), fg="#cdeff2", bg=self.TEAL).pack(anchor="w")
         ttk.Button(head, text="⚙  Réglages", command=self._open_settings).pack(side="right", padx=18)
@@ -127,6 +132,7 @@ class App:
         self.card_vals = {}
         for i, (key, label, color) in enumerate([
                 ("found", "Voitures trouvées", self.TEAL),
+                ("new", "Nouvelles annonces (24 h)", "#1a73e8"),
                 ("sent", "Envoyées sur WhatsApp", self.GREEN),
                 ("next", "Prochaine recherche", "#f0a500")]):
             card = tk.Frame(cards, bg="white", highlightbackground="#dde5e8", highlightthickness=1)
@@ -145,7 +151,7 @@ class App:
                  font=(ui, 9), fg=self.MUTED, bg=self.BG).pack(anchor="w", pady=(0, 4))
         cols = ("date", "voiture", "prix", "année", "km", "lieu", "statut")
         heads = ("Ajoutée", "Voiture", "Prix", "Année", "Km", "Lieu", "Statut")
-        widths = (100, 300, 85, 75, 100, 200, 120)
+        widths = (100, 270, 80, 70, 95, 180, 175)
         frame = ttk.Frame(body)
         frame.pack(fill="both", expand=True)
         self.table = ttk.Treeview(frame, columns=cols, show="headings", selectmode="extended")
@@ -155,6 +161,8 @@ class App:
         self.table.tag_configure("odd", background="#f7fafb")
         self.table.tag_configure("sent", foreground="#138a4b")
         self.table.tag_configure("pending", foreground="#b56b00")
+        self.table.tag_configure("new", foreground="#0b57d0", background="#e8f0fe",
+                                 font=("Segoe UI", 10, "bold"))
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.table.yview)
         self.table.configure(yscrollcommand=sb.set)
         self.table.pack(side="left", fill="both", expand=True)
@@ -175,8 +183,11 @@ class App:
         if s.whatsapp_enabled and e.whatsapp_ok is False:
             return ("⚠  WhatsApp n'est pas connecté. Scannez le code QR dans la fenêtre du navigateur "
                     "(WhatsApp ▸ Appareils connectés ▸ Connecter un appareil)."), "#fff4e0", "#7a4a00", "#f0a500"
-        return (f"✅  CARim veille pour vous : recherche toutes les {s.interval_minutes} minutes, "
-                "envoi des nouvelles voitures sur WhatsApp. Laissez CARim ouvert (vous pouvez le réduire)."), \
+        how = ("chaque nouvelle voiture part sur WhatsApp." if s.auto_send else
+               "les nouvelles annonces s'affichent en bleu. Pour en partager une : cliquez dessus "
+               "puis « Envoyer sur WhatsApp ».")
+        return (f"✅  CARim cherche toutes les {s.interval_minutes} minutes : {how} "
+                "Laissez CARim ouvert (vous pouvez le réduire)."), \
             "#e6f4ea", "#145a2a", self.GREEN
 
     def _refresh_table(self):
@@ -185,6 +196,7 @@ class App:
         self.uids = {}
         from types import SimpleNamespace
         from .filters import brand_matches, model_matches
+        new_count = 0
         for seen, title, price, reg, km, city, country, status, url, uid in self.engine.store.recent():
             car = SimpleNamespace(make=title.split(" ")[0], title=title, text=title)
             if (self.settings.brands and not brand_matches(car, self.settings.brands)) or \
@@ -192,11 +204,17 @@ class App:
                 continue
             n = len(self.urls)
             tags = ("odd",) if n % 2 else ()
-            if status in ("sent", "pending"):
+            fresh = status in ("new", "pending") and time.time() - seen < NEW_FOR_HOURS * 3600
+            label = STATUS_LABELS.get(status, status)
+            if fresh:
+                tags += ("new",)
+                label = "🆕 Nouvelle annonce"
+                new_count += 1
+            elif status in ("sent", "pending"):
                 tags += (status,)
             item = self.table.insert("", "end", tags=tags, values=(
                 time.strftime("%d/%m %H:%M", time.localtime(seen)), title, f"{price} €",
-                reg, km, f"{city} ({country})", STATUS_LABELS.get(status, status)))
+                reg, km, f"{city} ({country})", label))
             self.urls[item] = url
             self.uids[item] = uid
         if self.urls:
@@ -212,6 +230,7 @@ class App:
         _total, sent = self.engine.store.counts()
         self.card_vals["found"].config(text=str(len(self.urls)))
         self.card_vals["sent"].config(text=str(sent))
+        self.card_vals["new"].config(text=str(new_count))
 
     def _send_selected(self):
         items = self.table.selection()
@@ -237,6 +256,11 @@ class App:
                 self.logline.config(text=self.history[-1][:80])
         if changed:
             self._refresh_table()
+        if self.engine.new_arrived:
+            n, self.engine.new_arrived = self.engine.new_arrived, 0
+            self.root.bell()
+            self.root.title(f"🆕 {n} nouvelle(s) annonce(s) – CARim")
+            self.root.after(60000, lambda: self.root.title("CARim – voitures électriques pas chères"))
         if self.engine.restart_requested and not self.engine.thread.is_alive():
             from . import updater
             self.on_restart()
@@ -265,7 +289,8 @@ class App:
     # ---------- réglages ----------
     def _open_settings(self):
         win = tk.Toplevel(self.root)
-        win.title("Réglages CARim")
+        from . import __version__
+        win.title(f"Réglages CARim (version {__version__})")
         win.transient(self.root)
         f = ttk.Frame(win, padding=14)
         f.pack(fill="both", expand=True)
@@ -336,6 +361,8 @@ class App:
                 setattr(s, key, v.get())
             s.interval_minutes = max(5, s.interval_minutes)
             s.save()
+            if not s.auto_send:
+                self.engine.store.stop_auto_queue()
             win.destroy()
             self._refresh_table()
             self.engine.scan_now(deep=True)   # new filters: search deeper right away

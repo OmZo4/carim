@@ -17,6 +17,8 @@ class Engine:
         self.log = log
         self.on_change = on_change
         self.store = Store()
+        if not settings.auto_send:
+            self.store.stop_auto_queue()   # nothing left waiting for an automatic send
         self.commands = queue.Queue()
         self.thread = None
         self.running = False
@@ -27,6 +29,7 @@ class Engine:
         self.error_sent_at = {}   # same problem is reported at most every 6 hours
         self.last_update_check = 0
         self.last_matches = None
+        self.new_arrived = 0      # read (and reset) by the window to ring and blink
         self.restart_requested = False
 
     # ---- called from the window ----
@@ -218,7 +221,10 @@ class Engine:
                 self.report(f"{name} ne marche pas : {e}")
                 continue
             good = [c for c in cars if filters.check(c, s) is None]
-            status = "skipped" if (first_run and not s.send_backlog_on_first_scan) else "pending"
+            if first_run and not s.send_backlog_on_first_scan:
+                status = "skipped"          # already online before CARim started
+            else:
+                status = "pending" if s.auto_send else "new"
             new = sum(self.store.add_if_new(c, status) for c in good)
             new_total += new
             matches_total += len(good)
@@ -229,9 +235,12 @@ class Engine:
             self.log("Aucune voiture ne correspond aux filtres en ce moment "
                      "(essayez un prix maximum plus haut ou d'autres marques).")
         if first_run and not s.send_backlog_on_first_scan and new_total:
-            self.log(f"Premier scan : {new_total} voitures déjà en ligne sont dans la liste mais "
-                     "pas envoyées. Ensuite, seules les nouvelles annonces sont envoyées.")
-        self.send_pending()
+            self.log(f"Premier scan : {new_total} voitures déjà en ligne ajoutées à la liste.")
+        elif new_total and not first_run:
+            self.new_arrived = new_total
+            self.log(f"🆕 {new_total} nouvelle(s) annonce(s) !")
+        if s.auto_send:
+            self.send_pending()
 
     def send_pending(self):
         s = self.settings
