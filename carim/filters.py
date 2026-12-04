@@ -89,3 +89,34 @@ def check(car, s):
     if s.hide_battery_rental and BATTERY_RENTAL_WORDS.search(car.text):
         return "battery rental"
     return None
+
+
+COUNTRY_CODES = {"F": "FR", "D": "DE", "B": "BE", "L": "LU", "NL": "NL", "A": "AT", "I": "IT", "E": "ES"}
+
+
+def listing_from_row(title, price, reg, km, country, source, make, fuel, kmn, regy, regm,
+                     damaged, ftext):
+    """Rebuild a Listing from the database so the window can apply the same filters.
+    Rows saved before 1.6 lack some fields: they are guessed from the title."""
+    from .models import Listing
+    if not regy:
+        m = re.match(r"(?:(\d{1,2})/)?(\d{4})", reg or "")
+        regm, regy = (int(m.group(1)) if m and m.group(1) else 0), (int(m.group(2)) if m else 0)
+    if kmn is None or kmn < 0:
+        digits = re.sub(r"\D", "", km or "")
+        kmn = int(digits) if digits else -1
+    if not fuel:
+        fuel = "Électrique/Essence" if re.search(r"hybr|phev", title or "", re.I) else "Electrique"
+    return Listing(source=source or "", source_id="", title=title or "",
+                   make=make or (title or "").split(" ")[0], price=price or -1,
+                   reg_month=regm or 0, reg_year=regy or 0, km=kmn, fuel=fuel, city="",
+                   country=country or "", url="", damaged=bool(damaged),
+                   text=ftext or title or "")
+
+
+def visible(car, s):
+    """True if a saved car should be shown in the list with the current settings."""
+    if check(car, s) is not None:
+        return False
+    wanted = {COUNTRY_CODES.get(c, c) for c in s.countries}
+    return not car.country or car.country in wanted

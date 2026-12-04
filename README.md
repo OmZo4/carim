@@ -4,7 +4,7 @@
 à petit prix (moins de 10 000 €, moins de 5 ans, pour le FCR Tunisie) en France, Allemagne,
 Belgique, Luxembourg et Pays-Bas, et envoie chaque nouvelle annonce sur WhatsApp.
 
-- Sites : AutoScout24 et Leboncoin (mobile.de bloque les robots, désactivé).
+- Sites : AutoScout24, Leboncoin et Aramis Auto (mobile.de bloque les robots, désactivé).
 - Aucun doublon : chaque voiture n'est envoyée qu'une fois, même après un redémarrage.
 - Filtres dans « Réglages » : prix, âge, km, distance, pays, marques, modèles.
 - Envoi depuis le WhatsApp de l'utilisateur (WhatsApp Web, code QR scanné une seule fois),

@@ -29,6 +29,7 @@ class Settings:
     hide_battery_rental: bool = True
     # Sources
     use_autoscout24: bool = True
+    use_aramisauto: bool = True     # France, sold and delivered by Aramisauto
     use_mobilede: bool = False     # experimental, needs a browser window
     use_leboncoin: bool = True     # confirmed working on the owner's PC (browser window)
     # WhatsApp

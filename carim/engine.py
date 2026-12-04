@@ -7,7 +7,7 @@ import traceback
 from . import filters
 from .browser import Browser
 from .db import Store
-from .sources import autoscout24, leboncoin, mobilede
+from .sources import aramisauto, autoscout24, leboncoin, mobilede
 from .whatsapp import WhatsApp, clean_phone, format_message
 
 
@@ -208,6 +208,9 @@ class Engine:
         if s.use_autoscout24:
             sources.append((autoscout24.NAME, lambda: autoscout24.search(
                 s, max_pages=pages, log=self.log)))
+        if s.use_aramisauto:
+            sources.append((aramisauto.NAME, lambda: aramisauto.search(
+                s, max_pages=pages, log=self.log)))
         if s.use_mobilede:
             sources.append((mobilede.NAME, lambda: mobilede.search(s, self.browser, log=self.log)))
         if s.use_leboncoin:
@@ -226,9 +229,8 @@ class Engine:
             else:
                 status = "pending" if s.auto_send else "new"
             new = sum(self.store.add_if_new(c, status) for c in good)
-            for c in good:
-                if c.image:
-                    self.store.set_image(c.uid, c.image)
+            for c in cars:
+                self.store.update_details(c)
             new_total += new
             matches_total += len(good)
             self.log(f"{name} : {len(cars)} annonces lues, {len(good)} correspondent, {new} nouvelles")
@@ -244,6 +246,39 @@ class Engine:
             self.log(f"🆕 {new_total} nouvelle(s) annonce(s) !")
         if s.auto_send:
             self.send_pending()
+        self.fill_dates(limit=150 if (first_run or deep) else 40)
+
+    def fill_dates(self, limit):
+        """AutoScout24 only gives the date an ad went online on the ad's own page:
+        read it for the cars shown in the list that don't have it yet (newest first)."""
+        from .filters import listing_from_row, visible
+        todo = []
+        for row in self.store.recent(1000):
+            (_seen, title, price, reg, km, _city, country, _status, url, uid, source, _image,
+             make, fuel, kmn, regy, regm, damaged, ftext, published) = row
+            if source != autoscout24.NAME or published:
+                continue
+            car = listing_from_row(title, price, reg, km, country, source, make, fuel, kmn,
+                                   regy, regm, damaged, ftext)
+            if visible(car, self.settings):
+                todo.append((uid, url))
+        if not todo:
+            return
+        session, done = autoscout24._session(), 0
+        for uid, url in todo[:limit]:
+            if not self.running or not self.commands.empty():
+                break       # the user asked for something: dates can wait
+            try:
+                self.store.set_published(uid, autoscout24.published_date(url, session))
+                done += 1
+            except Exception as e:
+                self.log(f"Dates de mise en ligne : pause ({e})")
+                break
+            if done % 10 == 0:
+                self.on_change()
+            time.sleep(0.5)
+        if done:
+            self.on_change()
 
     def send_pending(self):
         s = self.settings

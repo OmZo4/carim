@@ -180,6 +180,7 @@ class SettingsWindow:
         self.section(p, "Sites")
         self.switch(p, "use_autoscout24", "AutoScout24 (France, Allemagne, Belgique, Luxembourg, Pays-Bas)")
         self.switch(p, "use_leboncoin", "Leboncoin (France)")
+        self.switch(p, "use_aramisauto", "Aramis Auto (France, voitures livrées partout)")
         self.switch(p, "use_mobilede", "mobile.de (bloque les robots : laisser éteint)")
         self.section(p, "Rythme")
         self.number(p, "interval_minutes", "Chercher toutes les", 5, 240, 5, "minutes")

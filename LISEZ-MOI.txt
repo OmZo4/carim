@@ -41,7 +41,7 @@ RÉGLAGES (bouton « Réglages »)
   l'indicatif (ex. +216 12 345 678 ou +33 6 12 34 56 78).
 - Prix, âge, kilométrage, distance, pays, type de voiture.
 - Masquer les voitures sans permis, accidentées, ou avec batterie en location.
-- Sites : AutoScout24 et Leboncoin (activés). mobile.de bloque les robots :
+- Sites : AutoScout24, Leboncoin et Aramis Auto (activés). mobile.de bloque les robots :
   laissez-le décoché, l'Allemagne est déjà couverte par AutoScout24.
 
 

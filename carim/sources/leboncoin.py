@@ -37,7 +37,17 @@ def _parse(ad):
         km=int(mileage) if mileage and str(mileage).isdigit() else -1,
         fuel=fuel_label or "", city=loc.get("city") or "", country="FR",
         url=ad.get("url") or "", image=imgs[0] if imgs else "",
-        text=f"{ad.get('subject', '')} {ad.get('body', '')}")
+        text=f"{ad.get('subject', '')} {ad.get('body', '')}",
+        published=_when(ad.get("first_publication_date")))
+
+
+def _when(text):
+    """'2026-12-04 10:11:12' (French time) -> epoch seconds, 0 if unknown."""
+    import time
+    try:
+        return time.mktime(time.strptime(str(text)[:19], "%Y-%m-%d %H:%M:%S"))
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
 
 
 def search(s, browser, max_pages=2, log=print):

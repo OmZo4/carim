@@ -19,6 +19,7 @@ class Listing:
     image: str = ""
     damaged: bool = False
     text: str = ""      # all descriptive text, used for keyword filters
+    published: float = 0.0   # when the seller put the ad online (epoch), 0 if unknown
 
     @property
     def uid(self):

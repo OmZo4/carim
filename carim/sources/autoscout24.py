@@ -52,8 +52,12 @@ def _parse(item):
     imgs = item.get("images") or []
     img = imgs[0].replace("/250x188.webp", "/720x540.webp") if imgs else ""
     loc = item.get("location", {})
+    motor = v.get("motorTypeName") or ""
+    fuel = (v.get("fuel") or "").lower()
+    if not motor or ("hybrid" in motor.lower() and "/" not in fuel):
+        motor = v.get("modelVersionInput") or motor   # site sometimes mislabels electric cars
     title = " ".join(x for x in [v.get("make"), v.get("model") or v.get("modelGroup"),
-                                 v.get("motorTypeName") or v.get("modelVersionInput")] if x)
+                                 motor[:60]] if x)
     text = " ".join(str(x) for x in [
         item.get("title"), v.get("modelVersionInput"), v.get("motorTypeName"),
         v.get("variant"), v.get("subtitle"),
@@ -67,6 +71,31 @@ def _parse(item):
         damaged=bool(v.get("isCurrentlyDamaged")), text=text)
 
 
+CREATED = re.compile(r'"createdTimestamp(?:WithOffset)?"\s*:\s*"([0-9T:.\-]+)Z?"')
+
+
+def published_date(url, session=None):
+    """Read when the ad went online from its own page (the search pages don't say).
+    Returns epoch seconds, or -1 if the page has no date / the ad is gone."""
+    from datetime import datetime, timezone
+    session = session or _session()
+    r = session.get(url, timeout=30)
+    if r.status_code in (404, 410):
+        return -1
+    r.raise_for_status()
+    m = CREATED.search(r.text)
+    if not m:
+        return -1
+    stamp = datetime.strptime(m.group(1)[:19], "%Y-%m-%dT%H:%M:%S")
+    return stamp.replace(tzinfo=timezone.utc).timestamp()
+
+
+def _session():
+    session = requests.Session()
+    session.headers.update({"User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9"})
+    return session
+
+
 def search(s, max_pages=5, log=print):
     fuel_codes = []
     if s.include_electric:
@@ -75,8 +104,7 @@ def search(s, max_pages=5, log=print):
         fuel_codes += ["2", "3"]   # electric/petrol and electric/diesel hybrids
     if not fuel_codes:
         return []
-    session = requests.Session()
-    session.headers.update({"User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9"})
+    session = _session()
     if not s.brands:
         return _search_one(session, s, fuel_codes, None, max_pages, log)
     # One search per chosen brand: much more precise than reading everything

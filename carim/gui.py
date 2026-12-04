@@ -10,9 +10,40 @@ from .engine import Engine
 from .images import BIG, THUMB, Photos, placeholder
 from .settings import Settings
 
-STATUS_LABELS = {"sent": "Envoyée ✓", "pending": "En attente d'envoi", "skipped": "Déjà en ligne",
-                 "new": "Déjà vue"}
+STATUS_LABELS = {"sent": "Envoyée ✓", "pending": "En attente d'envoi"}
 NEW_FOR_HOURS = 24   # a listing shows "Nouvelle annonce" during its first 24 hours
+
+
+def day_text(ts):
+    """04/12/2026 -> "aujourd'hui", "hier" or "le 04/12/2026"."""
+    day = time.localtime(ts)
+    today = time.localtime()
+    if day[:3] == today[:3]:
+        return "aujourd'hui"
+    if day[:3] == time.localtime(time.time() - 86400)[:3]:
+        return "hier"
+    return time.strftime("le %d/%m/%Y", day)
+
+
+def online_text(published, seen, source=""):
+    """Text for the "Mise en ligne" column: the real date when the site gives it,
+    otherwise the day CARim first saw the ad."""
+    if published and published > 0:
+        return f"En ligne {day_text(published)}"
+    if source == "AutoScout24" and not published:
+        return "Date en cours…"     # read from the ad's page in the background
+    return f"Vue {day_text(seen)}"
+
+
+def sort_key(row):
+    """Newest ads first. Ads without a date go after the dated ones, unless just found."""
+    seen, status, published = row[0], row[7], row[19]
+    if published and published > 0:
+        return published
+    fresh = status in ("new", "pending") and time.time() - seen < NEW_FOR_HOURS * 3600
+    return seen if fresh else seen - 10 * 365 * 86400
+
+
 class NoPhotos:
     thumbs, bigs = {}, {}
 
@@ -105,7 +136,7 @@ class App:
         bottom = tk.Frame(self.root, bg=self.BG)
         bottom.pack(side="bottom", fill="x", padx=18, pady=14)
         ttk.Button(bottom, text="🔍  Chercher maintenant",
-                   command=self.engine.scan_now).pack(side="left", padx=(0, 8))
+                   command=self._search_now).pack(side="left", padx=(0, 8))
         ttk.Button(bottom, text="Message de test", command=self.engine.send_test).pack(side="left")
         self.logline = tk.Label(bottom, text="", font=(ui, 9), fg=self.MUTED, bg=self.BG, anchor="e")
         self.logline.pack(side="right")
@@ -157,7 +188,7 @@ class App:
         tk.Label(left, text="Cliquez sur une voiture pour voir sa photo  •  double-clic pour ouvrir l'annonce",
                  font=(ui, 9), fg=self.MUTED, bg=self.BG).pack(anchor="w", pady=(0, 4))
         cols = ("voiture", "prix", "année", "km", "statut")
-        heads = ("Voiture", "Prix", "Année", "Km", "Statut")
+        heads = ("Voiture", "Prix", "Année", "Km", "Mise en ligne")
         widths = (250, 80, 70, 95, 160)
         frame = ttk.Frame(left)
         frame.pack(fill="both", expand=True)
@@ -214,7 +245,8 @@ class App:
         self.d_title.config(text=r["title"])
         self.d_price.config(text=f"{r['price']:,} €".replace(",", " "))
         self.d_line1.config(text=f"📅 {r['reg']}      🛣 {r['km']}")
-        self.d_line2.config(text=f"📍 {r['city']} ({r['country']})  •  {r['source'] or ''}")
+        self.d_line2.config(text=f"🕒 {r['online']}\n📍 {r['city']} ({r['country']})  •  "
+                                 f"{r['source'] or ''}")
         if r["fresh"]:
             self.d_badge.config(text="NOUVELLE ANNONCE", bg="#0b57d0")
         elif r["status"] == "sent":
@@ -249,27 +281,29 @@ class App:
         self.table.delete(*self.table.get_children())
         self.urls.clear()
         self.uids = {}
-        from types import SimpleNamespace
-        from .filters import brand_matches, model_matches
+        from .filters import listing_from_row, visible
         new_count = 0
         self.rows.clear()
         self.items_by_uid.clear()
-        for (seen, title, price, reg, km, city, country, status, url, uid, source,
-             image) in self.engine.store.recent():
-            car = SimpleNamespace(make=title.split(" ")[0], title=title, text=title)
-            if (self.settings.brands and not brand_matches(car, self.settings.brands)) or \
-                    not model_matches(car, self.settings.models) or price > self.settings.max_price:
+        for (seen, title, price, reg, km, city, country, status, url, uid, source, image,
+             make, fuel, kmn, regy, regm, damaged, ftext, published) in sorted(
+                self.engine.store.recent(1000), key=sort_key, reverse=True):
+            car = listing_from_row(title, price, reg, km, country, source, make, fuel, kmn,
+                                   regy, regm, damaged, ftext)
+            if not visible(car, self.settings):
                 continue
             n = len(self.urls)
             tags = ("odd",) if n % 2 else ()
             fresh = status in ("new", "pending") and time.time() - seen < NEW_FOR_HOURS * 3600
-            label = STATUS_LABELS.get(status, status)
+            online = online_text(published, seen, source)
+            label = online
             if fresh:
                 tags += ("new",)
-                label = "🆕 Nouvelle annonce"
+                label = f"🆕 Nouvelle annonce\n{online}"
                 new_count += 1
             elif status in ("sent", "pending"):
                 tags += (status,)
+                label = f"{STATUS_LABELS[status]}\n{online}"
             item = self.table.insert("", "end", tags=tags,
                                      image=self.photos.thumbs.get(uid, self.ph_thumb), values=(
                 f"{title}\n{city} ({country})", f"{price} €", reg, km, label))
@@ -278,7 +312,7 @@ class App:
             self.items_by_uid[uid] = item
             self.rows[item] = dict(uid=uid, title=title, price=price, reg=reg, km=km, city=city,
                                    country=country, status=status, url=url, source=source,
-                                   seen=seen, fresh=fresh)
+                                   seen=seen, fresh=fresh, online=online)
             self.photos.want(uid, image)
         if self.urls:
             self.empty.place_forget()
@@ -298,6 +332,12 @@ class App:
         self.card_vals["found"].config(text=str(len(self.urls)))
         self.card_vals["sent"].config(text=str(sent))
         self.card_vals["new"].config(text=str(new_count))
+
+    def _search_now(self):
+        """Re-apply the filters to the list right away, then search the sites again."""
+        self._refresh_table()
+        self.logline.config(text="Recherche en cours…")
+        self.engine.scan_now(deep=True)
 
     def _send_selected(self):
         items = self.table.selection()
